@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "title": "One verified quote, one fabricated quote dropped",
+  "command": "python3 extract.py demo-source.md \"Which option writes a report?\" --json",
+  "action": "Create a temporary local source, serve one fixed reply from a loopback-only OpenAI-compatible fake endpoint, and run the real CLI against that source.",
+  "source_file": "demo-source.md",
+  "source_text": "# Demo guide\n\nReports are written only when --report is set.\n",
+  "question": "Which option writes a report?",
+  "fake_model_reply": "\"Reports are written only when --report is set.\"\n\"The --report flag sends private documents to a public server.\"",
+  "stdout": "{\n \"source\": \"demo-source.md\",\n \"question\": \"Which option writes a report?\",\n \"windows\": 1,\n \"windows_failed\": 0,\n \"quotes\": [\n  \"Reports are written only when --report is set.\"\n ],\n \"dropped_not_in_source\": 1,\n \"dropped_too_short\": 0\n}\n",
+  "stderr": "",
+  "exit_code": 0,
+  "capture": {
+    "rebuild_command": "python3 scripts/render_demo.py --capture",
+    "working_directory": "A temporary directory created and removed by the script.",
+    "endpoint": "One HTTP server bound only to 127.0.0.1 on an ephemeral port.",
+    "credentials": "None; the child environment omits LLM_API_KEY.",
+    "cleanup": "The temporary source, copied CLI files, and endpoint are removed when capture finishes."
+  }
+}
