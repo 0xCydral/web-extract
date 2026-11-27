@@ -1,0 +1,76 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 400" width="960" height="400" role="img" aria-labelledby="how-it-works-title how-it-works-desc">
+<title id="how-it-works-title">How web-extract verifies quotes</title>
+<desc id="how-it-works-desc">A URL or local files become text, the text is cut into overlapping windows, the model is asked for quotes from each window, and a verifier keeps only quotes that are 25 to 300 characters long, found in the source and not duplicated; kept quotes are returned, rejected ones are counted, and the result is a rich view on a terminal, plain text when piped, or JSON.</desc>
+<defs>
+<marker id="how-it-works-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#97979d"/></marker>
+<marker id="how-it-works-arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#7b62c4"/></marker>
+</defs>
+
+<!-- panel: its own background, so the diagram reads on GitHub dark and light -->
+<rect x="0.5" y="0.5" width="959" height="399" rx="12" fill="#13111c" stroke="#2a2835"/>
+
+<!-- connectors first, so boxes sit on top -->
+<g fill="none" stroke-width="1.5">
+<path d="M280 92 H356" stroke="#97979d" marker-end="url(#how-it-works-arrow)"/>
+<path d="M604 92 H680" stroke="#97979d" marker-end="url(#how-it-works-arrow)"/>
+<path d="M804 136 V164 a8 8 0 0 1 -8 8 H212 a8 8 0 0 0 -8 8 V208" stroke="#97979d" marker-end="url(#how-it-works-arrow)"/>
+<path d="M376 240 H424" stroke="#7b62c4" marker-end="url(#how-it-works-arrow-accent)"/>
+<path d="M376 336 H424" stroke="#97979d" stroke-dasharray="5,4" marker-end="url(#how-it-works-arrow)"/>
+<path d="M648 240 H696" stroke="#7b62c4" marker-end="url(#how-it-works-arrow-accent)"/>
+<path d="M648 336 H696" stroke="#97979d" stroke-dasharray="5,4" marker-end="url(#how-it-works-arrow)"/>
+</g>
+
+<!-- arrow label, masked, 10px above its connector -->
+<rect x="461" y="150" width="86" height="12" rx="2" fill="#13111c"/>
+<text x="504" y="160" text-anchor="middle" font-family="ui-monospace, 'SFMono-Regular', Consolas, monospace" font-size="10" letter-spacing="0.6" fill="#97979d">MODEL REPLY</text>
+
+<!-- 1. source -->
+<rect x="32" y="48" width="248" height="88" rx="8" fill="#1a1823" stroke="#97979d" stroke-opacity="0.5"/>
+<text x="52" y="80" font-family="ui-sans-serif, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="600" fill="#ffffff">Source</text>
+<text x="52" y="102" font-family="ui-sans-serif, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#97979d">URL through the Jina reader,</text>
+<text x="52" y="120" font-family="ui-sans-serif, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#97979d">or local files read directly</text>
+
+<!-- 2. windows -->
+<rect x="356" y="48" width="248" height="88" rx="8" fill="#1a1823" stroke="#97979d" stroke-opacity="0.5"/>
+<text x="376" y="80" font-family="ui-sans-serif, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="600" fill="#ffffff">Windows</text>
+<text x="376" y="102" font-family="ui-sans-serif, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#97979d">18,000 characters each,</text>
+<text x="376" y="120" font-family="ui-sans-serif, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#97979d">2,000 characters of overlap</text>
+
+<!-- 3. model -->
+<rect x="680" y="48" width="248" height="88" rx="8" fill="#1a1823" stroke="#97979d" stroke-opacity="0.5"/>
+<text x="700" y="80" font-family="ui-sans-serif, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="600" fill="#ffffff">Model, once per window</text>
+<text x="700" y="102" font-family="ui-sans-serif, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#97979d">any OpenAI-compatible endpoint,</text>
+<text x="700" y="120" font-family="ui-sans-serif, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#97979d">asked to copy quotes exactly</text>
+
+<!-- 4. verifier: the focal node -->
+<rect x="32" y="208" width="344" height="160" rx="8" fill="#7b62c4" fill-opacity="0.2" stroke="#7b62c4" stroke-width="2"/>
+<text x="52" y="238" font-family="ui-sans-serif, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="600" fill="#ffffff">Verifier, no model involved</text>
+<line x1="52" y1="250" x2="356" y2="250" stroke="#7b62c4" stroke-opacity="0.5"/>
+<g font-family="ui-sans-serif, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" fill="#ffffff">
+<circle cx="58" cy="274" r="2.5" fill="#ffffff"/><text x="70" y="278">25 to 300 characters long</text>
+<circle cx="58" cy="298" r="2.5" fill="#ffffff"/><text x="70" y="302">Found in the source text</text>
+<circle cx="58" cy="338" r="2.5" fill="#ffffff"/><text x="70" y="342">Not a duplicate of an earlier quote</text>
+</g>
+<text x="70" y="320" font-family="ui-monospace, 'SFMono-Regular', Consolas, monospace" font-size="10.5" fill="#d5d5d8">exact · whitespace-normalised · case-folded</text>
+
+<!-- 5. verified -->
+<rect x="424" y="208" width="224" height="64" rx="8" fill="#1a1823" stroke="#7b62c4" stroke-width="2"/>
+<text x="444" y="234" font-family="ui-sans-serif, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="600" fill="#ffffff">Verified</text>
+<text x="444" y="254" font-family="ui-sans-serif, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#97979d">returned as a quote</text>
+
+<!-- 6. rejected -->
+<rect x="424" y="304" width="224" height="64" rx="8" fill="#1a1823" stroke="#97979d" stroke-opacity="0.5" stroke-dasharray="5,4"/>
+<text x="444" y="330" font-family="ui-sans-serif, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="600" fill="#ffffff">Rejected</text>
+<text x="444" y="350" font-family="ui-sans-serif, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#97979d">counted, reason in rich view</text>
+
+<!-- 7. output -->
+<rect x="696" y="208" width="232" height="160" rx="8" fill="#1a1823" stroke="#97979d" stroke-opacity="0.5"/>
+<text x="716" y="238" font-family="ui-sans-serif, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="600" fill="#ffffff">Output</text>
+<line x1="716" y1="250" x2="908" y2="250" stroke="#2a2835" stroke-width="2"/>
+<g font-family="ui-sans-serif, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" fill="#ffffff">
+<circle cx="722" cy="274" r="2.5" fill="#97979d"/><text x="734" y="278">On a terminal: rich view</text>
+<circle cx="722" cy="302" r="2.5" fill="#97979d"/><text x="734" y="306">Piped: plain text</text>
+<circle cx="722" cy="330" r="2.5" fill="#97979d"/><text x="734" y="334"><tspan font-family="ui-monospace, 'SFMono-Regular', Consolas, monospace" font-size="12">--json</tspan>: JSON object</text>
+</g>
+</svg>

@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Troubleshooting and FAQ
+    url: https://github.com/0xCydral/web-extract#troubleshooting-and-faq
+    about: An unreachable endpoint, everything rejected, short quotes, long pages and plain output are covered there.

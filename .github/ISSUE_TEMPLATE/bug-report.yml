@@ -1,0 +1,64 @@
+name: Bug report
+description: web-extract crashed, hung or printed an error.
+title: "Bug: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        For a quote that is wrong or unexpectedly rejected, use the "Bad extraction" form instead. A model that cannot be reached or a wrong model name shows up as `every window failed` and is covered in the troubleshooting section of the README.
+        Do not paste API keys or confidential text.
+  - type: textarea
+    id: command
+    attributes:
+      label: Command
+      description: The exact command you ran. Leave your key out and name the variable instead.
+      render: shell
+      placeholder: web-extract ./README.md "How is the package installed?"
+    validations:
+      required: true
+  - type: textarea
+    id: happened
+    attributes:
+      label: What happened
+      description: What you saw, and what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: output
+    attributes:
+      label: Output or traceback
+      description: The text the run printed, including standard error.
+      render: text
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Python version and OS
+      placeholder: Python 3.12, Ubuntu 24.04
+    validations:
+      required: true
+  - type: input
+    id: endpoint
+    attributes:
+      label: Endpoint kind and model
+      description: For example "vLLM, Qwen/Qwen2.5-7B-Instruct-AWQ" or "hosted API, model name".
+    validations:
+      required: true
+  - type: dropdown
+    id: install
+    attributes:
+      label: How you run it
+      options:
+        - Installed with pip from a checkout
+        - python3 extract.py from a checkout
+    validations:
+      required: true
+  - type: checkboxes
+    id: tests
+    attributes:
+      label: Checks
+      options:
+        - label: "`python -m unittest -v test_extract.py` passes on my checkout."
+          required: false

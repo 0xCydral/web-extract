@@ -1,0 +1,84 @@
+name: Bad extraction
+description: web-extract returned a wrong, missing or unexpectedly rejected quote.
+title: "Bad extraction: "
+labels: ["bad-extraction"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Use this form when the quotes are wrong for the source, a quote you expected was rejected, or everything came back rejected. Verified quotes are always in the source, so a quote that is real but irrelevant is a model limit, not a bug. Quotes under 25 characters are rejected by design.
+        Use a page or file you can share. Do not paste secrets, and leave your API key out of every field.
+  - type: dropdown
+    id: source-kind
+    attributes:
+      label: Source type
+      options:
+        - A URL read through the Jina reader
+        - One local file
+        - Several local files
+    validations:
+      required: true
+  - type: input
+    id: source
+    attributes:
+      label: URL, or the kind of file
+      description: A public URL, or the file type and rough size, for example "Markdown, 40 KB".
+      placeholder: https://nginx.org/en/docs/beginners_guide.html
+    validations:
+      required: true
+  - type: textarea
+    id: question
+    attributes:
+      label: Question
+      description: The exact question you passed.
+    validations:
+      required: true
+  - type: dropdown
+    id: endpoint
+    attributes:
+      label: Endpoint kind
+      options:
+        - vLLM
+        - Ollama
+        - llama.cpp server
+        - A hosted API
+        - Other OpenAI-compatible server
+    validations:
+      required: true
+  - type: input
+    id: model
+    attributes:
+      label: Model name
+      description: The value of LLM_MODEL.
+      placeholder: Qwen/Qwen2.5-7B-Instruct-AWQ
+    validations:
+      required: true
+  - type: textarea
+    id: json
+    attributes:
+      label: Output of the same run with --json
+      description: Paste the JSON. It holds the window count, the quotes and both drop counts.
+      render: json
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+      description: The quote or answer you expected, and where it sits in the source.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version or commit
+      description: The commit of your checkout, or `0.1.0a0` for a build of this version.
+    validations:
+      required: true
+  - type: checkboxes
+    id: rerun
+    attributes:
+      label: Checks
+      options:
+        - label: I ran it again and got the same result. A model can answer differently on each run.
+          required: true
