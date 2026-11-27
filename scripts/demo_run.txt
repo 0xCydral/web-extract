@@ -1,0 +1,11 @@
+web-extract demo run
+recorded:   2026-11-27 17:26 UTC
+command:    vhs docs/demo.tape   (VHS_NO_SANDBOX=true, vhs v0.12.1)
+runs:       python3 extract.py https://nginx.org/en/docs/beginners_guide.html "How do you stop nginx and wait for the worker processes to finish serving current requests?"
+model:      Qwen/Qwen2.5-7B-Instruct-AWQ
+server:     vllm serve Qwen/Qwen2.5-7B-Instruct-AWQ --host 127.0.0.1 --port 8000 --dtype half --max-model-len 12288 --gpu-memory-utilization 0.90 --override-generation-config '{"temperature":0}'
+vllm:       0.34.0
+gpu:        Tesla T4, 15360 MiB
+runtime:    Google Colab, python 3.13.16
+endpoint:   127.0.0.1:8000 inside the session only; no API key, no tunnel
+result:     2 verified, 0 dropped as not in the source, 1 dropped as too short, 1 window(s)

@@ -11,15 +11,10 @@ Extract quotes from a URL or local files with an OpenAI-compatible model, then m
 
 <p align="center"><a href="docs/assets/demo.gif"><picture>
   <source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/demo-poster.png">
-  <img src="docs/assets/demo.gif" alt="web-extract runs a real Qwen2.5-7B model on a Tesla T4 Colab runtime and returns two overlapping spans from a generated source file" width="920">
+  <img src="docs/assets/demo.gif" alt="web-extract answers a question about the nginx beginner's guide: two verified quotes shown in context and one rejected quote" width="920">
 </picture></a></p>
 
-The demo shows one real run of `python3 extract.py scripts/demo_source.md "Where does the --report option write the generated summary?" --json`. A disposable Google Colab runtime served Qwen/Qwen2.5-7B-Instruct-AWQ with vLLM 0.34.0 on a Tesla T4. The run returned two spans and dropped none.
-
-**Outcome:** two overlapping source spans passed verification, with zero failures. [Open the full-size demo](docs/assets/demo.gif). [Read the text equivalent](#demo-in-text). [See known limits](#known-limits).
-
-<a id="demo-in-text"></a>
-**Demo in text:** The model returned `"The --report option writes the generated summary to the chosen path."` and a shorter span, `"The generated summary to the chosen path."`. The shorter span overlaps the first, and it matches the source only after case folding. The run exited 0 in 5.842 s with empty stderr, one window, and zero failures. It dropped nothing, so this capture does not show rejection. The [transcript](scripts/demo_transcript.json) records the exact stdout, its SHA-256 hash, the fixture hash, and the provenance.
+This is a [vhs](https://github.com/charmbracelet/vhs) recording of a live run inside a Google Colab T4 session serving Qwen2.5-7B-Instruct-AWQ with vLLM 0.34.0, made with `vhs docs/demo.tape` on 2026-11-27 after a hidden warm-up request to the model. The run read the nginx beginner's guide in one window and returned two verified quotes; the verifier rejected one more as too short ([run details](scripts/demo_run.txt)).
 
 **Status: alpha.** The quote check is deterministic. Quote selection still needs human review.
 
@@ -31,6 +26,7 @@ The demo shows one real run of `python3 extract.py scripts/demo_source.md "Where
 - Returns only source spans found in whitespace-normalized, case-insensitive source text.
 - Counts fabricated and too-short quotes before dropping them.
 - Removes normalized duplicate quotes.
+- Draws a colour terminal view on a TTY, with each quote shown in its source context. Piped output and `--json` stay plain.
 - Produces readable Markdown or JSON.
 - Includes offline unit tests and an optional command guard.
 
@@ -39,7 +35,7 @@ The demo shows one real run of `python3 extract.py scripts/demo_source.md "Where
 - Python 3.10 or newer.
 - An OpenAI-compatible chat-completions endpoint and a model name.
 - Network access for URL retrieval and for the configured model endpoint.
-- `requests`, installed by the package.
+- `requests` and `rich`, installed by the package. `rich` only draws the terminal view; without it the output stays plain.
 
 A local model endpoint can avoid sending text to an external model provider. URL input still uses Jina unless the page is downloaded and passed as a local file.
 

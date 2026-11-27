@@ -6,10 +6,12 @@ Fabricated, short, duplicate, and overlong quotes never reach the output.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import pathlib
 import re
 import sys
+import time
 
 import requests
 
@@ -59,8 +61,35 @@ def ask(client: LLMClient, text: str, question: str) -> str:
     return result
 
 
-def extract_quotes(text: str, question: str, client: LLMClient) -> dict:
-    """Read source windows and return only mechanically verified, unique quotes."""
+def locate(quote: str, text: str) -> tuple[int, int] | None:
+    """Return the span of `quote` in the raw source, tolerating case and whitespace differences."""
+    start = text.find(quote)
+    if start >= 0:
+        return start, start + len(quote)
+    words = quote.split()
+    if not words:
+        return None
+    found = re.search(r"\s+".join(map(re.escape, words)), text, re.IGNORECASE)
+    return found.span() if found else None
+
+
+def match_kind(quote: str, text: str) -> str:
+    """How a verified quote matches the source: exact, whitespace-normalised or case-folded."""
+    if quote in text:
+        return "exact"
+    if re.sub(r"\s+", " ", quote).strip() in re.sub(r"\s+", " ", text):
+        return "whitespace-normalised"
+    return "case-folded"
+
+
+def extract_quotes(text: str, question: str, client: LLMClient, *,
+                   progress=None, trail: list | None = None) -> dict:
+    """Read source windows and return only mechanically verified, unique quotes.
+
+    `progress(event, k, n)` is called with "chunked" and then "window" before each model call.
+    `trail`, when given, collects one record per judged quote for the terminal view; the
+    returned dict is the same with or without it.
+    """
     normalized_source = norm(text)
     step = WINDOW - OVERLAP
     windows = [text[i:i + WINDOW] for i in range(0, max(len(text) - OVERLAP, 1), step)] or [text]
@@ -70,7 +99,18 @@ def extract_quotes(text: str, question: str, client: LLMClient) -> dict:
     dropped_thin = 0
     failed = 0
 
-    for window in windows:
+    def judge(quote: str, verdict: str, reason: str = "") -> None:
+        if trail is not None:
+            ok = verdict == "verified"
+            trail.append({"quote": quote, "verdict": verdict, "reason": reason,
+                          "match": match_kind(quote, text) if ok else "",
+                          "span": locate(quote, text) if ok else None})
+
+    if progress:
+        progress("chunked", 0, len(windows))
+    for number, window in enumerate(windows, 1):
+        if progress:
+            progress("window", number, len(windows))
         try:
             output = ask(client, window, question)
         except LLMError:
@@ -85,16 +125,20 @@ def extract_quotes(text: str, question: str, client: LLMClient) -> dict:
             quote = match.strip()
             if len(quote) < MIN_QUOTE_CHARS:
                 dropped_thin += 1
+                judge(quote, "rejected", f"too short (under {MIN_QUOTE_CHARS} characters)")
                 continue
             if len(quote) > MAX_QUOTE_CHARS:
+                judge(quote, "rejected", f"too long (over {MAX_QUOTE_CHARS} characters)")
                 continue
             normalized_quote = norm(quote)
             if normalized_quote not in normalized_source:
                 dropped_fake += 1
+                judge(quote, "rejected", "not found in the source")
                 continue
             if normalized_quote not in seen:
                 seen.add(normalized_quote)
                 quotes.append(quote)
+                judge(quote, "verified")
 
     if failed == len(windows):
         raise AllWindowsFailed(f"every window failed ({failed}); no answer was produced")
@@ -105,6 +149,17 @@ def extract_quotes(text: str, question: str, client: LLMClient) -> dict:
         "dropped_not_in_source": dropped_fake,
         "dropped_too_short": dropped_thin,
     }
+
+
+def human_view(targets: list[str], question: str, client):
+    """The rich terminal view, or None: off a TTY, or when rich is not installed."""
+    if not sys.stdout.isatty():
+        return None
+    try:
+        import extract_tui
+    except ImportError:
+        return None
+    return extract_tui.View(targets, question, getattr(client, "model", ""))
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -119,25 +174,39 @@ def main(argv: list[str] | None = None) -> None:
     except LLMError as exc:
         sys.exit(str(exc))
 
-    if len(args.target) == 1:
-        label, text = fetch(args.target[0])
-    else:
-        parts = []
-        for target in args.target:
-            source_label, body = fetch(target)
-            parts.append(f"<file path='{source_label}'>\n{body}\n</file>")
-        label = f"{len(args.target)} files"
-        text = "\n\n".join(parts)
+    view = None if args.json else human_view(args.target, args.question, client)
+    trail: list = []
+    started = time.monotonic()
+    with view or contextlib.nullcontext():
+        if len(args.target) == 1:
+            if view:
+                view.set("fetching the source")
+            label, text = fetch(args.target[0])
+        else:
+            parts = []
+            for target in args.target:
+                if view:
+                    view.set(f"reading {target}")
+                source_label, body = fetch(target)
+                parts.append(f"<file path='{source_label}'>\n{body}\n</file>")
+            label = f"{len(args.target)} files"
+            text = "\n\n".join(parts)
 
-    try:
-        result = extract_quotes(text, args.question, client)
-    except AllWindowsFailed as exc:
-        sys.exit(str(exc))
+        try:
+            result = extract_quotes(text, args.question, client,
+                                    progress=view.progress if view else None,
+                                    trail=trail if view else None)
+        except AllWindowsFailed as exc:
+            sys.exit(str(exc))
 
+    if view:
+        view.show(result, trail, text, time.monotonic() - started)
     if result["windows_failed"]:
         print(f"warning: {result['windows_failed']} of {result['windows']} windows failed; "
               "quotes may be incomplete", file=sys.stderr)
 
+    if view:
+        return
     if args.json:
         print(json.dumps({"source": label, "question": args.question, **result},
                          ensure_ascii=False, indent=1))

@@ -22,6 +22,11 @@ jobs:
           python -m pip install .
       - name: Run offline tests
         run: python -m unittest -v test_extract.py
+      - name: Run offline tests without rich
+        run: |
+          python -m pip uninstall -y rich
+          python -m unittest -v test_extract.py
+          python -m pip install rich
       - name: Check optional command guard
         run: python3 researcher_guard.py --selftest
       - name: Check installed command
