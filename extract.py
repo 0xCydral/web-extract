@@ -78,7 +78,10 @@ def extract_quotes(text: str, question: str, client: LLMClient) -> dict:
             continue
         if output.upper().startswith("NOTHING HERE"):
             continue
-        for match in re.findall(r'"([^"]*)"', output):
+        candidates = re.findall(r'"([^"]*)"', output)
+        if not candidates:
+            candidates = [line.strip() for line in output.splitlines() if line.strip()]
+        for match in candidates:
             quote = match.strip()
             if len(quote) < MIN_QUOTE_CHARS:
                 dropped_thin += 1

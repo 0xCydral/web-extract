@@ -51,6 +51,23 @@ class ExtractQuotesTests(unittest.TestCase):
         self.assertEqual(result["quotes"], [])
         self.assertEqual(result["dropped_too_short"], 1)
 
+    def test_accepts_verbatim_unquoted_lines_and_drops_fabricated_prose(self):
+        source = ("Reports are written only when --report is set.\n"
+                  "Run the offline checks before tagging a release.")
+        response = ("Reports are written only when --report is set.\n"
+                    "Run the offline checks before tagging a release.\n"
+                    "The --report flag sends private documents to a public server.")
+        result = extract.extract_quotes(source, "What does --report do?",
+                                        FakeClient(response))
+
+        self.assertEqual(result["quotes"], [
+            "Reports are written only when --report is set.",
+            "Run the offline checks before tagging a release.",
+        ])
+        self.assertEqual(result["dropped_not_in_source"], 1)
+        self.assertEqual(result["dropped_too_short"], 0)
+        self.assertEqual(result["windows_failed"], 0)
+
     def test_removes_duplicates_after_normalization(self):
         source = "The output setting controls the filename used by the program."
         response = ('"The output setting controls the filename used by the program." '
