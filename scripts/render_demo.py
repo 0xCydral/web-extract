@@ -1,13 +1,11 @@
 #!/usr/bin/env python3
-"""Capture and render the local-only web-extract README demo.
+"""Render the web-extract demo GIF from the recorded real-model transcript.
 
-Run ``python3 scripts/render_demo.py`` to regenerate the GIF from the transcript.
-Run ``python3 scripts/render_demo.py --capture`` to rebuild the transcript with the
-real CLI, a temporary source fixture, and a loopback-only fake chat endpoint,
-then regenerate the GIF. ``--check`` validates and fully decodes the GIF and
-requires byte-for-byte deterministic regeneration. The tool needs Pillow;
-capture otherwise uses only the standard library plus the package's existing
-requests dependency.
+``python3 scripts/render_demo.py`` rebuilds docs/assets/demo.gif offline from
+scripts/demo_transcript.json. ``--check`` validates the transcript against the
+real-capture schema, decodes the GIF fully, and requires byte-for-byte
+deterministic regeneration. ``--selftest`` runs offline assertions. The only
+dependency is Pillow.
 """
 from __future__ import annotations
 
@@ -16,13 +14,7 @@ import copy
 import hashlib
 import io
 import json
-import os
 import re
-import shutil
-import subprocess
-import tempfile
-import threading
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
@@ -30,20 +22,45 @@ from PIL import Image, ImageDraw, ImageFont
 ROOT = Path(__file__).resolve().parent.parent
 TRANSCRIPT = ROOT / "scripts" / "demo_transcript.json"
 GIF = ROOT / "docs" / "assets" / "demo.gif"
-SOURCE_FILE = "demo-source.md"
-QUESTION = "Which option writes a report?"
-REAL_QUOTE = "Reports are written only when --report is set."
-FAKE_QUOTE = "The --report flag sends private documents to a public server."
-SOURCE_TEXT = f"# Demo guide\n\n{REAL_QUOTE}\n"
-MODEL_REPLY = f'"{REAL_QUOTE}"\n"{FAKE_QUOTE}"'
-COMMAND = f'python3 extract.py {SOURCE_FILE} "{QUESTION}" --json'
-ACTION = (
-    "Create a temporary local source, serve one fixed reply from a loopback-only "
-    "OpenAI-compatible fake endpoint, and run the real CLI against that source."
+POSTER = ROOT / "docs" / "assets" / "demo-poster.png"
+
+SOURCE_FILE = "scripts/demo_source.md"
+QUESTION = "Where does the --report option write the generated summary?"
+DISPLAY_COMMAND = f'python3 extract.py {SOURCE_FILE} "{QUESTION}" --json'
+SOURCE_SHA256 = "217b8e78aae79174b337deb14893aea7776cdb4c167fbc73ecf9089aded34aff"
+STDOUT_SHA256 = "bb9a11733ddf57a4d8df9eb08d109795329c1a96a494867220396c4b8de8b749"
+EVIDENCE_RESULT_SHA256 = "79e259b5cdd603ad17f82fd335a99ed4c98c72dd358833841d3c740530d358ed"
+ELAPSED_S = 5.842
+EXPECTED_QUOTES = [
+    "The --report option writes the generated summary to the chosen path.",
+    "The generated summary to the chosen path.",
+]
+PROVENANCE = {
+    "kind": "real-model-terminal",
+    "model": "Qwen/Qwen2.5-7B-Instruct-AWQ",
+    "python": "3.13.16",
+    "torch": "2.14.0+cu130",
+    "vllm": "0.34.0",
+    "gpu": "Tesla T4",
+    "runtime": "disposable Google Colab runtime",
+    "evidence_result_sha256": EVIDENCE_RESULT_SHA256,
+}
+TRANSCRIPT_KEYS = {
+    "schema_version", "title", "display_command", "source_file", "source_sha256",
+    "source_text", "question", "provenance", "stdout", "stdout_sha256", "stderr",
+    "exit_code", "elapsed_s",
+}
+FORBIDDEN = (
+    r"/home/", r"/Users/", r"/root/", r"[A-Za-z]:\\", r"https?://", r"127\.0\.0\.1",
+    r"Bearer\s", r"LLM_API_KEY=", r"LLM_BASE_URL", r"LLM_MODEL", r"\bfake\b", r"demo-model",
 )
 
-WIDTH, HEIGHT = 920, 600
-FINAL_HOLD_MS = 2800
+WIDTH, HEIGHT = 920, 680
+MARGIN = 28
+INNER = WIDTH - 2 * MARGIN
+FOOTER_Y = HEIGHT - 26
+BODY_LIMIT = FOOTER_Y - 14
+FINAL_HOLD_MS = 2600
 COLORS = {
     "bg": (12, 17, 23),
     "panel": (20, 27, 35),
@@ -55,6 +72,14 @@ COLORS = {
     "red": (255, 107, 107),
     "amber": (250, 189, 80),
 }
+
+
+def sha256_text(text: str) -> str:
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def normalize(text: str) -> str:
+    return re.sub(r"\s+", " ", text).strip().lower()
 
 
 def font(size: int) -> ImageFont.FreeTypeFont:
@@ -87,15 +112,24 @@ def wrap_text(text: str, face: ImageFont.FreeTypeFont, width: int) -> list[str]:
 
 
 def draw_lines(draw: ImageDraw.ImageDraw, lines: list[str], x: int, y: int,
-               face: ImageFont.FreeTypeFont, color: str, width: int,
-               spacing: int = 8) -> int:
+               face: ImageFont.FreeTypeFont, color: str, spacing: int = 6) -> int:
     for line in lines:
         draw.text((x, y), line, font=face, fill=COLORS[color])
         y += face.size + spacing
     return y
 
 
-def base_frame() -> tuple[Image.Image, ImageDraw.ImageDraw]:
+def label(draw: ImageDraw.ImageDraw, y: int, text: str) -> int:
+    draw.text((MARGIN, y), text, font=font(13), fill=COLORS["muted"])
+    return y + 22
+
+
+def rule(draw: ImageDraw.ImageDraw, y: int) -> int:
+    draw.line((MARGIN, y, WIDTH - MARGIN, y), fill=COLORS["border"], width=1)
+    return y + 16
+
+
+def base_frame(transcript: dict) -> tuple[Image.Image, ImageDraw.ImageDraw]:
     image = Image.new("RGB", (WIDTH, HEIGHT), COLORS["bg"])
     draw = ImageDraw.Draw(image)
     draw.rectangle((0, 0, WIDTH, 44), fill=COLORS["panel"])
@@ -103,86 +137,68 @@ def base_frame() -> tuple[Image.Image, ImageDraw.ImageDraw]:
     for index, color in enumerate(("red", "amber", "green")):
         x = 20 + index * 21
         draw.ellipse((x, 16, x + 11, 27), fill=COLORS[color])
-    title = font(15)
-    draw.text((WIDTH / 2, 22), "web-extract", font=title, fill=COLORS["muted"], anchor="mm")
-    draw.text((28, 66), "LOCAL-ONLY WORKFLOW", font=font(14), fill=COLORS["blue"])
-    draw.text((28, 91), "Safe fixture  ->  fake chat endpoint  ->  source check",
-              font=font(16), fill=COLORS["muted"])
-    footer = "No external network  |  No credentials  |  Synthetic source"
-    draw.text((WIDTH / 2, 578), footer, font=font(12), fill=COLORS["muted"], anchor="mm")
+    draw.text((WIDTH / 2, 22), "web-extract", font=font(15), fill=COLORS["muted"], anchor="mm")
+    draw.text((MARGIN, 66), "REAL MODEL RUN", font=font(14), fill=COLORS["blue"])
+    gpu = PROVENANCE["gpu"]
+    draw.text((MARGIN, 90), f"{PROVENANCE['model']}  on  {gpu}", font=font(16), fill=COLORS["muted"])
+    draw.text((WIDTH / 2, FOOTER_Y), "Recorded Colab capture  |  rendered offline from the transcript",
+              font=font(12), fill=COLORS["muted"], anchor="mm")
     return image, draw
 
 
-def command_frame(transcript: dict, typed: str | None = None) -> Image.Image:
-    image, draw = base_frame()
-    draw.text((28, 139), "COMMAND", font=font(13), fill=COLORS["muted"])
-    command = transcript["command"] if typed is None else typed
-    draw_lines(draw, wrap_text("$ " + command, font(17), WIDTH - 56),
-               28, 162, font(17), "blue", WIDTH - 56, 7)
+def page(transcript: dict, stage: int, typed: str | None = None) -> Image.Image:
+    """Draw the demo screen at one stage. Sections append top to bottom, never over each other."""
+    image, draw = base_frame(transcript)
+    y = label(draw, 130, "COMMAND")
+    command = transcript["display_command"] if typed is None else typed
+    y = draw_lines(draw, wrap_text("$ " + command, font(17), INNER), MARGIN, y, font(17), "blue", 7)
+    y += 16
+    if stage >= 1:
+        y = rule(draw, y)
+        y = label(draw, y, "SOURCE")
+        y = text_block(draw, f"{transcript['source_file']}  (generated fixture, not private)", y, font(16), "text")
+        y += 10
+        y = label(draw, y, "PROVENANCE")
+        p = transcript["provenance"]
+        for row in (
+            f"Model  {p['model']}",
+            f"Hardware  {p['gpu']}, {p['runtime']}",
+            f"Stack  Python {p['python']}  |  torch {p['torch']}  |  vLLM {p['vllm']}",
+        ):
+            y = text_block(draw, row, y, font(15), "muted")
+        y += 14
+    quotes = json.loads(transcript["stdout"])["quotes"]
+    if stage >= 2:
+        y = label(draw, y, f"RETURNED SPANS  ({len(quotes)})")
+    for index, quote in enumerate(quotes[:max(0, stage - 1)], start=1):
+        y = text_block(draw, f'{index}. "{quote}"', y, font(16), "text")
+        y += 8
+    if stage >= 4:
+        y += 4
+        y = text_block(draw, "Span 2 overlaps span 1: same sentence, shorter. "
+                             "It matches the source only after case folding.", y, font(15), "amber")
+        y += 12
+    if stage >= 5:
+        y = rule(draw, y)
+        y = label(draw, y, "RUN")
+        r = json.loads(transcript["stdout"])
+        stderr = "empty" if transcript["stderr"] == "" else "present"
+        y = text_block(draw, f"elapsed {transcript['elapsed_s']} s  |  exit {transcript['exit_code']}"
+                             f"  |  stderr {stderr}", y, font(15), "text")
+        y = text_block(draw, f"windows {r['windows']}  |  windows_failed {r['windows_failed']}",
+                       y, font(15), "text")
+        y = text_block(draw, f"dropped_not_in_source {r['dropped_not_in_source']}"
+                             f"  |  dropped_too_short {r['dropped_too_short']}", y, font(15), "text")
+        y = text_block(draw, "Zero drops in this run, so this capture does not show rejection.",
+                       y, font(15), "muted")
+    if y > BODY_LIMIT:
+        raise ValueError(f"layout overflows at stage {stage}: content ends at {y}, limit {BODY_LIMIT}")
     return image
 
 
-def source_frame(transcript: dict) -> Image.Image:
-    image = command_frame(transcript)
-    draw = ImageDraw.Draw(image)
-    draw.line((28, 218, WIDTH - 28, 218), fill=COLORS["border"], width=1)
-    draw.text((28, 242), "SOURCE", font=font(13), fill=COLORS["muted"])
-    draw.text((28, 266), transcript["source_file"], font=font(17), fill=COLORS["text"])
-    draw.text((28, 306), "ENDPOINT", font=font(13), fill=COLORS["muted"])
-    draw.text((28, 330), "127.0.0.1  |  fake OpenAI-compatible server",
-              font=font(16), fill=COLORS["text"])
-    return image
-
-
-def reply_frame(transcript: dict, count: int) -> Image.Image:
-    image = source_frame(transcript)
-    draw = ImageDraw.Draw(image)
-    draw.text((28, 382), "MODEL REPLY (FAKE)", font=font(13), fill=COLORS["amber"])
-    quotes = re.findall(r'"([^"]*)"', transcript["fake_model_reply"])
-    y = 408
-    for index, quote in enumerate(quotes[:count], start=1):
-        lines = wrap_text(f'{index}. "{quote}"', font(16), WIDTH - 56)
-        y = draw_lines(draw, lines, 28, y, font(16), "text", WIDTH - 56, 6)
-    return image
-
-
-def checking_frame(transcript: dict, dots: int) -> Image.Image:
-    image = reply_frame(transcript, 2)
-    draw = ImageDraw.Draw(image)
-    label = "CHECKING BOTH QUOTES AGAINST " + transcript["source_file"]
-    draw.text((28, 524), label + "." * dots, font=font(15), fill=COLORS["muted"])
-    return image
-
-
-def result_frame(transcript: dict) -> Image.Image:
-    result = json.loads(transcript["stdout"])
-    image, draw = base_frame()
-    draw.rounded_rectangle((28, 132, WIDTH - 28, 548), radius=12,
-                           fill=COLORS["panel"], outline=COLORS["border"], width=1)
-    draw.text((52, 156), "SOURCE CHECK COMPLETE", font=font(20), fill=COLORS["green"])
-    draw.text((52, 199), f'{len(result["quotes"])} verified quote',
-              font=font(15), fill=COLORS["muted"])
-    y = 235
-    for quote in result["quotes"]:
-        y = draw_lines(draw, wrap_text(f'> "{quote}"', font(20), WIDTH - 104),
-                       52, y, font(20), "text", WIDTH - 104, 9)
-    draw.line((52, 329, WIDTH - 52, 329), fill=COLORS["border"], width=1)
-    counts = (
-        ("dropped_not_in_source", result["dropped_not_in_source"], "red"),
-        ("dropped_too_short", result["dropped_too_short"], "muted"),
-        ("windows_failed", result["windows_failed"], "muted"),
-    )
-    y = 352
-    for label, value, color in counts:
-        draw.text((52, y), label, font=font(17), fill=COLORS[color])
-        value_text = str(value)
-        value_width = font(19).getlength(value_text)
-        draw.text((WIDTH - 52 - value_width, y - 1), value_text,
-                  font=font(19), fill=COLORS[color])
-        y += 39
-    draw.text((52, 487), "Only text found in the source reaches the result.",
-              font=font(15), fill=COLORS["muted"])
-    return image
+def text_block(draw: ImageDraw.ImageDraw, text: str, y: int, face: ImageFont.FreeTypeFont,
+               color: str) -> int:
+    return draw_lines(draw, wrap_text(text, face, INNER), MARGIN, y, face, color)
 
 
 def build_frames(transcript: dict) -> tuple[list[Image.Image], list[int]]:
@@ -193,26 +209,32 @@ def build_frames(transcript: dict) -> tuple[list[Image.Image], list[int]]:
         frames.append(image)
         durations.append(duration)
 
-    add(base_frame()[0], 500)
-    command = transcript["command"]
+    command = transcript["display_command"]
+    add(page(transcript, 0, typed=""), 500)
     for end in range(2, len(command) + 1, 2):
-        add(command_frame(transcript, command[:end]), 35)
-    add(command_frame(transcript), 350)
-    add(source_frame(transcript), 300)
-    add(reply_frame(transcript, 0), 300)
-    add(reply_frame(transcript, 1), 650)
-    add(reply_frame(transcript, 2), 650)
-    for dots in range(1, 9):
-        add(checking_frame(transcript, dots % 3 + 1), 90)
-    add(result_frame(transcript), FINAL_HOLD_MS)
+        add(page(transcript, 0, typed=command[:end]), 35)
+    add(page(transcript, 0), 350)
+    add(page(transcript, 1), 400)
+    add(page(transcript, 2), 500)
+    add(page(transcript, 3), 650)
+    add(page(transcript, 4), 800)
+    add(page(transcript, 5), FINAL_HOLD_MS)
     return frames, durations
+
+
+def palette_colors() -> list[tuple[int, int, int]]:
+    """Fixed palette: the theme colours plus grey steps for antialiased text."""
+    base, top = COLORS["bg"], COLORS["text"]
+    greys = [tuple(round(base[i] + (top[i] - base[i]) * step / 15) for i in range(3))
+             for step in range(16)]
+    return list(COLORS.values()) + greys
 
 
 def encode_gif(transcript: dict) -> bytes:
     frames, durations = build_frames(transcript)
+    flat = [component for color in palette_colors() for component in color]
     palette = Image.new("P", (1, 1))
-    swatches = list(COLORS.values())
-    palette.putpalette([component for color in swatches for component in color] + [0] * (768 - 3 * len(swatches)))
+    palette.putpalette(flat + [0] * (768 - len(flat)))
     indexed = [frame.quantize(palette=palette, dither=Image.Dither.NONE) for frame in frames]
     output = io.BytesIO()
     indexed[0].save(output, format="GIF", save_all=True, append_images=indexed[1:],
@@ -220,62 +242,39 @@ def encode_gif(transcript: dict) -> bytes:
     return output.getvalue()
 
 
-def normalize(text: str) -> str:
-    return re.sub(r"\s+", " ", text).strip().lower()
-
-
-def expected_output(transcript: dict) -> str:
-    source = normalize(transcript["source_text"])
-    quotes: list[str] = []
-    seen: set[str] = set()
-    dropped = 0
-    too_short = 0
-    for match in re.findall(r'"([^"]*)"', transcript["fake_model_reply"]):
-        quote = match.strip()
-        if len(quote) < 25:
-            too_short += 1
-        elif len(quote) <= 300 and normalize(quote) in source and normalize(quote) not in seen:
-            seen.add(normalize(quote))
-            quotes.append(quote)
-        elif len(quote) <= 300 and normalize(quote) not in source:
-            dropped += 1
-    payload = {
-        "source": transcript["source_file"],
-        "question": transcript["question"],
-        "windows": 1,
-        "windows_failed": 0,
-        "quotes": quotes,
-        "dropped_not_in_source": dropped,
-        "dropped_too_short": too_short,
-    }
-    return json.dumps(payload, ensure_ascii=False, indent=1) + "\n"
-
-
 def verify_transcript(transcript: dict) -> None:
-    if transcript.get("schema_version") != 1:
-        raise ValueError("unsupported transcript schema")
-    if transcript.get("command") != COMMAND or transcript.get("action") != ACTION:
-        raise ValueError("transcript does not record the exact demo command and action")
-    if transcript.get("source_file") != SOURCE_FILE or transcript.get("question") != QUESTION:
-        raise ValueError("unexpected source or question")
-    if transcript.get("source_text") != SOURCE_TEXT or transcript.get("fake_model_reply") != MODEL_REPLY:
-        raise ValueError("fixture or fake reply differs from the safe capture recipe")
+    if transcript.get("schema_version") != 2:
+        raise ValueError("unsupported transcript schema: only real-capture schema 2 is accepted")
+    if set(transcript) != TRANSCRIPT_KEYS:
+        raise ValueError("transcript keys differ from the real-capture schema")
+    if transcript["display_command"] != DISPLAY_COMMAND or transcript["question"] != QUESTION:
+        raise ValueError("transcript does not record the evidence command and question")
+    if transcript["source_file"] != SOURCE_FILE:
+        raise ValueError("unexpected source file")
+    if sha256_text(transcript["source_text"]) != SOURCE_SHA256:
+        raise ValueError("source fixture does not match its pinned hash")
+    if transcript["provenance"] != PROVENANCE:
+        raise ValueError("provenance differs from the successful real-model run")
+    if sha256_text(transcript["stdout"]) != STDOUT_SHA256 or transcript["stdout_sha256"] != STDOUT_SHA256:
+        raise ValueError("stdout is not the byte-exact successful CLI output")
+    if transcript["stderr"] != "" or transcript["exit_code"] != 0 or transcript["elapsed_s"] != ELAPSED_S:
+        raise ValueError("captured CLI run did not exit cleanly in the recorded time")
     result = json.loads(transcript["stdout"])
-    if result["quotes"] != [REAL_QUOTE] or result["dropped_not_in_source"] != 1:
-        raise ValueError("demo must keep one real quote and drop one fabricated quote")
-    if result["dropped_too_short"] != 0 or result["windows_failed"] != 0:
-        raise ValueError("unexpected drop or window failure count")
-    if transcript["stdout"] != expected_output(transcript):
-        raise ValueError("stdout is not the exact output implied by the fixture and reply")
-    if transcript.get("stderr") != "" or transcript.get("exit_code") != 0:
-        raise ValueError("captured CLI run did not exit cleanly")
-    capture = transcript.get("capture", {})
-    if capture.get("rebuild_command") != "python3 scripts/render_demo.py --capture":
-        raise ValueError("missing exact transcript-capture rebuild command")
+    if result["windows"] != 1 or result["windows_failed"] != 0:
+        raise ValueError("expected one window with zero failures")
+    if result["dropped_not_in_source"] != 0 or result["dropped_too_short"] != 0:
+        raise ValueError("this capture had zero drops; the transcript must not claim rejection")
+    if result["quotes"] != EXPECTED_QUOTES:
+        raise ValueError("quotes differ from the two real returned spans")
+    source = normalize(transcript["source_text"])
+    for quote in result["quotes"]:
+        if normalize(quote) not in source:
+            raise ValueError("returned quote is not in the source fixture")
+    if normalize(EXPECTED_QUOTES[1]) not in normalize(EXPECTED_QUOTES[0]):
+        raise ValueError("the shorter span must overlap the first span")
     serialized = json.dumps(transcript)
-    forbidden = (r"/home/", r"/Users/", r"/root/", r"[A-Za-z]:\\", r"https?://", r"Bearer\s", r"LLM_API_KEY=")
-    if any(re.search(pattern, serialized) for pattern in forbidden):
-        raise ValueError("transcript contains a path, external URL, or credential material")
+    if any(re.search(pattern, serialized) for pattern in FORBIDDEN):
+        raise ValueError("transcript contains a path, URL, endpoint, credential, or fake-output marker")
 
 
 def decode_gif(data: bytes) -> tuple[tuple[int, int], int, float, int, int]:
@@ -305,110 +304,55 @@ def render(transcript: dict) -> bytes:
     return data
 
 
-def capture() -> dict:
-    requests_seen: list[dict] = []
-
-    class Handler(BaseHTTPRequestHandler):
-        def do_POST(self) -> None:
-            if self.path != "/v1/chat/completions" or self.headers.get("Authorization"):
-                self.send_error(400)
-                return
-            try:
-                length = int(self.headers.get("Content-Length", "0"))
-                payload = json.loads(self.rfile.read(length))
-                prompt = payload["messages"][0]["content"]
-            except (ValueError, KeyError, IndexError, TypeError):
-                self.send_error(400)
-                return
-            if payload.get("model") != "demo-model" or SOURCE_TEXT.strip() not in prompt or QUESTION not in prompt:
-                self.send_error(400)
-                return
-            requests_seen.append(payload)
-            body = json.dumps({"choices": [{"message": {"role": "assistant", "content": MODEL_REPLY}}]}).encode()
-            self.send_response(200)
-            self.send_header("Content-Type", "application/json")
-            self.send_header("Content-Length", str(len(body)))
-            self.end_headers()
-            self.wfile.write(body)
-
-        def log_message(self, format: str, *args: object) -> None:
-            pass
-
-    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-    thread = threading.Thread(target=server.serve_forever, daemon=True)
-    thread.start()
-    try:
-        with tempfile.TemporaryDirectory(prefix="web-extract-demo-") as directory:
-            work = Path(directory)
-            shutil.copyfile(ROOT / "extract.py", work / "extract.py")
-            shutil.copyfile(ROOT / "llm_env.py", work / "llm_env.py")
-            (work / SOURCE_FILE).write_text(SOURCE_TEXT, encoding="utf-8")
-            environment = {
-                "PATH": os.environ.get("PATH", ""),
-                "PYTHONUNBUFFERED": "1",
-                "NO_PROXY": "127.0.0.1,localhost",
-                "no_proxy": "127.0.0.1,localhost",
-                "LLM_BASE_URL": f"http://127.0.0.1:{server.server_port}/v1",
-                "LLM_MODEL": "demo-model",
-            }
-            completed = subprocess.run(
-                ["python3", "extract.py", SOURCE_FILE, QUESTION, "--json"],
-                cwd=work, env=environment, capture_output=True, text=True, timeout=15,
-            )
-    finally:
-        server.shutdown()
-        server.server_close()
-        thread.join(timeout=2)
-    if completed.returncode != 0 or completed.stderr:
-        raise RuntimeError(f"CLI capture failed: exit {completed.returncode}: {completed.stderr.strip()}")
-    if len(requests_seen) != 1:
-        raise RuntimeError(f"expected one fake-endpoint request, saw {len(requests_seen)}")
-    return {
-        "schema_version": 1,
-        "title": "One verified quote, one fabricated quote dropped",
-        "command": COMMAND,
-        "action": ACTION,
-        "source_file": SOURCE_FILE,
-        "source_text": SOURCE_TEXT,
-        "question": QUESTION,
-        "fake_model_reply": MODEL_REPLY,
-        "stdout": completed.stdout,
-        "stderr": completed.stderr,
-        "exit_code": completed.returncode,
-        "capture": {
-            "rebuild_command": "python3 scripts/render_demo.py --capture",
-            "working_directory": "A temporary directory created and removed by the script.",
-            "endpoint": "One HTTP server bound only to 127.0.0.1 on an ephemeral port.",
-            "credentials": "None; the child environment omits LLM_API_KEY.",
-            "cleanup": "The temporary source, copied CLI files, and endpoint are removed when capture finishes.",
-        },
-    }
-
-
 def selftest() -> None:
     transcript = json.loads(TRANSCRIPT.read_text(encoding="utf-8"))
     verify_transcript(transcript)
-    broken = copy.deepcopy(transcript)
-    broken["stdout"] = broken["stdout"].replace('"dropped_not_in_source": 1', '"dropped_not_in_source": 0')
-    try:
-        verify_transcript(broken)
-    except ValueError:
-        pass
-    else:
-        raise AssertionError("transcript check accepted an incorrect drop count")
+
+    def rejected(candidate: dict, what: str) -> None:
+        try:
+            verify_transcript(candidate)
+        except ValueError:
+            return
+        raise AssertionError(f"transcript check accepted {what}")
+
+    rejected({"schema_version": 1, "command": "x", "fake_model_reply": "x", "stdout": "x"},
+             "the old schema-1 capture")
+    extra = copy.deepcopy(transcript)
+    extra["fake_model_reply"] = "x"
+    rejected(extra, "an extra key outside the real-capture schema")
+    tampered = copy.deepcopy(transcript)
+    tampered["stdout"] = tampered["stdout"].replace('"dropped_not_in_source": 0', '"dropped_not_in_source": 1')
+    rejected(tampered, "stdout edited after capture")
     unsafe = copy.deepcopy(transcript)
-    unsafe["action"] += " /home/example"
-    try:
-        verify_transcript(unsafe)
-    except ValueError:
-        pass
-    else:
-        raise AssertionError("transcript check accepted a private path")
+    unsafe["title"] += " /home/example"
+    rejected(unsafe, "a private path")
+    endpoint = copy.deepcopy(transcript)
+    endpoint["title"] = "see http://127.0.0.1:8000"
+    rejected(endpoint, "a URL or loopback endpoint")
+
     wrapped = wrap_text("A long sentence " * 30, font(17), 300)
     assert all(font(17).getlength(line) <= 300 for line in wrapped)
+    for stage in range(6):
+        page(transcript, stage)
     _, _, seconds, hold, _ = decode_gif(render(transcript))
     assert 5 <= seconds <= 15 and 2000 <= hold <= 3000
-    print("render_demo selftest: ok (transcript, wrapping, safety, GIF timing)")
+    print("render_demo selftest: ok (schema 2 accepted, old and tampered captures rejected, "
+          "layout fits every stage, GIF timing)")
+
+
+def write_poster() -> None:
+    with Image.open(GIF) as gif:
+        gif.seek(gif.n_frames - 1)
+        gif.convert("RGB").save(POSTER, optimize=True)
+
+
+def check_poster(actual: bytes) -> None:
+    if not POSTER.exists():
+        raise ValueError("docs/assets/demo-poster.png is missing; run python3 scripts/render_demo.py")
+    with Image.open(io.BytesIO(actual)) as gif, Image.open(POSTER) as poster:
+        gif.seek(gif.n_frames - 1)
+        if poster.convert("RGB").tobytes() != gif.convert("RGB").tobytes():
+            raise ValueError("demo-poster.png differs from the GIF's final frame")
 
 
 def check() -> None:
@@ -419,6 +363,7 @@ def check() -> None:
     if actual != expected:
         raise ValueError("docs/assets/demo.gif differs from deterministic transcript rendering")
     size, frames, seconds, hold, byte_count = decode_gif(actual)
+    check_poster(actual)
     digest = hashlib.sha256(actual).hexdigest()[:12]
     print(f"render_demo check: ok ({size[0]}x{size[1]}, {frames} frames, {seconds:.2f}s, "
           f"final hold {hold / 1000:.2f}s, {byte_count} bytes, sha256 {digest}, full decode, deterministic)")
@@ -428,21 +373,8 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument("--check", action="store_true", help="validate and fully decode the deterministic GIF")
-    modes.add_argument("--capture", action="store_true", help="recapture with the real CLI and fake loopback endpoint")
     modes.add_argument("--selftest", action="store_true", help="run plain offline assertions")
     args = parser.parse_args()
-    if args.capture:
-        transcript = capture()
-        verify_transcript(transcript)
-        TRANSCRIPT.write_text(json.dumps(transcript, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-        data = render(transcript)
-        GIF.parent.mkdir(parents=True, exist_ok=True)
-        GIF.write_bytes(data)
-        result = json.loads(transcript["stdout"])
-        print(f"capture: 1 loopback request, exit 0, {len(result['quotes'])} verified quote, "
-              f"{result['dropped_not_in_source']} dropped_not_in_source")
-        print(f"wrote: scripts/demo_transcript.json and docs/assets/demo.gif")
-        return 0
     if args.selftest:
         selftest()
         return 0
@@ -454,6 +386,7 @@ def main() -> int:
     data = render(transcript)
     GIF.parent.mkdir(parents=True, exist_ok=True)
     GIF.write_bytes(data)
+    write_poster()
     size, frames, seconds, hold, byte_count = decode_gif(data)
     print(f"demo.gif: {size[0]}x{size[1]}, {frames} frames, {seconds:.2f}s, "
           f"final hold {hold / 1000:.2f}s, {byte_count} bytes")

@@ -1,20 +1,24 @@
 {
-  "schema_version": 1,
-  "title": "One verified quote, one fabricated quote dropped",
-  "command": "python3 extract.py demo-source.md \"Which option writes a report?\" --json",
-  "action": "Create a temporary local source, serve one fixed reply from a loopback-only OpenAI-compatible fake endpoint, and run the real CLI against that source.",
-  "source_file": "demo-source.md",
-  "source_text": "# Demo guide\n\nReports are written only when --report is set.\n",
-  "question": "Which option writes a report?",
-  "fake_model_reply": "\"Reports are written only when --report is set.\"\n\"The --report flag sends private documents to a public server.\"",
-  "stdout": "{\n \"source\": \"demo-source.md\",\n \"question\": \"Which option writes a report?\",\n \"windows\": 1,\n \"windows_failed\": 0,\n \"quotes\": [\n  \"Reports are written only when --report is set.\"\n ],\n \"dropped_not_in_source\": 1,\n \"dropped_too_short\": 0\n}\n",
+  "schema_version": 2,
+  "title": "Real model returns two overlapping spans, both verified",
+  "display_command": "python3 extract.py scripts/demo_source.md \"Where does the --report option write the generated summary?\" --json",
+  "source_file": "scripts/demo_source.md",
+  "source_sha256": "217b8e78aae79174b337deb14893aea7776cdb4c167fbc73ecf9089aded34aff",
+  "source_text": "# Release guide\n\nReports are written only when --report is set.\n\nThe --report option writes the generated summary to the chosen path.\n\nRun the offline checks before tagging a release.\n\nReview the diff and confirm that every changed file belongs to the release.\n",
+  "question": "Where does the --report option write the generated summary?",
+  "provenance": {
+    "kind": "real-model-terminal",
+    "model": "Qwen/Qwen2.5-7B-Instruct-AWQ",
+    "python": "3.13.16",
+    "torch": "2.14.0+cu130",
+    "vllm": "0.34.0",
+    "gpu": "Tesla T4",
+    "runtime": "disposable Google Colab runtime",
+    "evidence_result_sha256": "79e259b5cdd603ad17f82fd335a99ed4c98c72dd358833841d3c740530d358ed"
+  },
+  "stdout": "{\n \"source\": \"scripts/demo_source.md\",\n \"question\": \"Where does the --report option write the generated summary?\",\n \"windows\": 1,\n \"windows_failed\": 0,\n \"quotes\": [\n  \"The --report option writes the generated summary to the chosen path.\",\n  \"The generated summary to the chosen path.\"\n ],\n \"dropped_not_in_source\": 0,\n \"dropped_too_short\": 0\n}",
+  "stdout_sha256": "bb9a11733ddf57a4d8df9eb08d109795329c1a96a494867220396c4b8de8b749",
   "stderr": "",
   "exit_code": 0,
-  "capture": {
-    "rebuild_command": "python3 scripts/render_demo.py --capture",
-    "working_directory": "A temporary directory created and removed by the script.",
-    "endpoint": "One HTTP server bound only to 127.0.0.1 on an ephemeral port.",
-    "credentials": "None; the child environment omits LLM_API_KEY.",
-    "cleanup": "The temporary source, copied CLI files, and endpoint are removed when capture finishes."
-  }
+  "elapsed_s": 5.842
 }

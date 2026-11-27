@@ -1,12 +1,25 @@
 # web-extract
 
+<p align="center"><picture>
+  <source media="(prefers-color-scheme: dark) and (max-width: 600px)" srcset="docs/assets/banner-mobile-dark.svg">
+  <source media="(max-width: 600px)" srcset="docs/assets/banner-mobile.svg">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/banner-dark.svg">
+  <img src="docs/assets/banner.svg" alt="web-extract banner with a highlighted source span flowing into a verified check" width="1600" style="width:100%;max-width:1600px;height:auto">
+</picture></p>
+
 Extract quotes from a URL or local files with an OpenAI-compatible model, then mechanically verify every returned quote against the source.
 
-<p align="center"><a href="docs/assets/demo.gif"><img src="docs/assets/demo.gif" alt="web-extract checks a real quote and a fabricated quote against a local source, then shows one verified quote and one dropped quote" width="920"></a></p>
+<p align="center"><a href="docs/assets/demo.gif"><picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/demo-poster.png">
+  <img src="docs/assets/demo.gif" alt="web-extract runs a real Qwen2.5-7B model on a Tesla T4 Colab runtime and returns two overlapping spans from a generated source file" width="920">
+</picture></a></p>
 
-Running `python3 extract.py demo-source.md "Which option writes a report?" --json` against a safe local fixture and fake loopback endpoint returns the verified `--report` quote and drops the fabricated quote with `dropped_not_in_source: 1`.
+The demo shows one real run of `python3 extract.py scripts/demo_source.md "Where does the --report option write the generated summary?" --json`. A disposable Google Colab runtime served Qwen/Qwen2.5-7B-Instruct-AWQ with vLLM 0.34.0 on a Tesla T4. The run returned two spans and dropped none.
 
-**Demo in text:** The fake model returns `"Reports are written only when --report is set."` and an invented quote about sending documents to a public server. The CLI keeps the first quote, drops the second, and reports `windows_failed: 0` and `dropped_too_short: 0`. The [sanitized transcript](scripts/demo_transcript.json) includes the exact capture command and output.
+**Outcome:** two overlapping source spans passed verification, with zero failures. [Open the full-size demo](docs/assets/demo.gif). [Read the text equivalent](#demo-in-text). [See known limits](#known-limits).
+
+<a id="demo-in-text"></a>
+**Demo in text:** The model returned `"The --report option writes the generated summary to the chosen path."` and a shorter span, `"The generated summary to the chosen path."`. The shorter span overlaps the first, and it matches the source only after case folding. The run exited 0 in 5.842 s with empty stderr, one window, and zero failures. It dropped nothing, so this capture does not show rejection. The [transcript](scripts/demo_transcript.json) records the exact stdout, its SHA-256 hash, the fixture hash, and the provenance.
 
 **Status: alpha.** The quote check is deterministic. Quote selection still needs human review.
 
@@ -15,7 +28,7 @@ Running `python3 extract.py demo-source.md "Which option writes a report?" --jso
 - Reads HTTP(S) URLs through the Jina reader or reads local files directly.
 - Accepts one or more files in a single request.
 - Sends overlapping source windows to the configured chat model.
-- Returns only quoted spans found in whitespace-normalized, case-insensitive source text.
+- Returns only source spans found in whitespace-normalized, case-insensitive source text.
 - Counts fabricated and too-short quotes before dropping them.
 - Removes normalized duplicate quotes.
 - Produces readable Markdown or JSON.
@@ -89,9 +102,9 @@ Text output starts with the question and source label, followed by verified quot
 }
 ```
 
-Only text inside straight double quotes is considered. Eligible quotes contain 25 to 300 characters after trimming. Quotes below 25 characters are counted as too short. Overlong quotes are ignored. A quote is accepted only when its normalized form occurs in the normalized source. The first spelling of each normalized quote is kept.
+The extractor first considers text inside straight double quotes. If the model returns no quoted spans, it checks each nonempty output line as a candidate instead. Eligible quotes contain 25 to 300 characters after trimming. Quotes below 25 characters are counted as too short. Overlong quotes are ignored. A quote is accepted only when its normalized form occurs in the normalized source. The first spelling of each normalized quote is kept.
 
-The model's unquoted prose is discarded. The tool returns evidence spans, not a generated answer.
+Unquoted prose is not trusted: each line must still match the source. The tool returns evidence spans, not a generated answer.
 
 ## Failure behavior
 
