@@ -20,7 +20,7 @@ from llm_env import LLMClient, LLMError
 JINA = "https://r.jina.ai/"
 WINDOW = 18_000
 OVERLAP = 2_000
-MIN_QUOTE_CHARS = 25
+MIN_QUOTE_CHARS = 25  # a shorter string matches in many places, so finding it proves little
 MAX_QUOTE_CHARS = 300
 
 
@@ -113,8 +113,9 @@ def extract_quotes(text: str, question: str, client: LLMClient, *,
             progress("window", number, len(windows))
         try:
             output = ask(client, window, question)
-        except LLMError:
+        except LLMError as exc:
             failed += 1
+            last_error = exc
             continue
         if output.upper().startswith("NOTHING HERE"):
             continue
@@ -141,7 +142,7 @@ def extract_quotes(text: str, question: str, client: LLMClient, *,
                 judge(quote, "verified")
 
     if failed == len(windows):
-        raise AllWindowsFailed(f"every window failed ({failed}); no answer was produced")
+        raise AllWindowsFailed(f"every window failed ({failed}); no answer was produced; last error: {last_error}")
     return {
         "windows": len(windows),
         "windows_failed": failed,

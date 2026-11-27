@@ -87,7 +87,7 @@ class ExtractQuotesTests(unittest.TestCase):
         source = "x" * 80
         client = FakeClient(LLMError("offline"), LLMError("offline"))
         with patch.object(extract, "WINDOW", 40), patch.object(extract, "OVERLAP", 0):
-            with self.assertRaisesRegex(extract.AllWindowsFailed, r"every window failed \(2\)"):
+            with self.assertRaisesRegex(extract.AllWindowsFailed, r"every window failed \(2\).*last error: offline"):
                 extract.extract_quotes(source, "What does the passage say?", client)
 
 

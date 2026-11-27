@@ -155,7 +155,7 @@ Text output starts with the question and the source, then the verified quotes an
 <details>
 <summary><b>It exits with <code>every window failed</code>, or with a missing setting.</b></summary>
 
-Either the endpoint is unreachable or the model name is wrong. The message does not say which, because the reason for a failed window is not printed. Check the settings and call the endpoint by hand with the same URL and model name. `LLM_BASE_URL is required` and `LLM_MODEL is required` mean a variable is unset or empty. A base URL without `http://` or `https://` is refused.
+Either the endpoint is unreachable or the model name is wrong. The message ends with `last error:` and the reason the last window failed, such as a refused connection or the endpoint's error for an unknown model. Check the settings against that reason. `LLM_BASE_URL is required` and `LLM_MODEL is required` mean a variable is unset or empty. A base URL without `http://` or `https://` is refused.
 
 </details>
 
