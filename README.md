@@ -13,12 +13,9 @@
 <img src="https://img.shields.io/badge/Python-3.10%2B-3776AB?style=for-the-badge&logo=python&logoColor=white" alt="Python 3.10 or newer">
 <img src="https://img.shields.io/badge/CI_runs_on-Ubuntu-E95420?style=for-the-badge&logo=ubuntu&logoColor=white" alt="CI runs on Ubuntu">
 <a href="https://github.com/0xCydral/web-extract/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/0xCydral/web-extract/ci.yml?style=for-the-badge&label=CI" alt="CI status"></a>
-<img src="https://img.shields.io/badge/Status-alpha-orange?style=for-the-badge" alt="Status: alpha">
+<img src="https://img.shields.io/badge/version-1.0.0-blue?style=for-the-badge" alt="Version 1.0.0">
 
 </div>
-
-> [!WARNING]
-> web-extract is alpha. The quote check is deterministic, but the model still chooses which quotes to offer, and a real quote can answer the wrong question. Review every quote before you use it.
 
 **Users:** [What this is](#what-this-is) · [Status](#status) · [How it works](#how-it-works) · [What you need](#what-you-need) · [Install](#install) · [Run it](#run-it) · [Troubleshooting and FAQ](#troubleshooting-and-faq) · [Contributing](#contributing) · [Legal](#legal)
 
@@ -46,7 +43,7 @@ The question was "How do you stop nginx and wait for the worker processes to fin
 
 ## Status
 
-Alpha. The tool runs end to end and its checks are covered by offline tests. The model's choice of quotes is the part you still have to review.
+Version 1.0.0. The tool runs end to end and its checks are covered by offline tests. The model's choice of quotes is the part you still have to review. The quote check is deterministic, but the model still chooses which quotes to offer, and a real quote can answer the wrong question. Review every quote before you use it.
 
 | Part | State |
 |---|---|
